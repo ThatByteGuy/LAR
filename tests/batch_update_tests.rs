@@ -19,10 +19,8 @@
 //!   prompt-decline (split preserved: same prompt, no baseline write),
 //!   single `build` blocked exit 10, and an `update` smoke run. A full
 //!   binary batch-install e2e needs fake `pacman -Qm`/`sudo`/`makepkg`
-//!   binaries; tool resolution deliberately prefers the fixed
-//!   `/usr/bin` paths (K item 2), so PATH fakes cannot be injected —
-//!   that probe belongs to the verifier's empirical lane (see the
-//!   generator-n report), exactly as in generators G2/I/M.
+//!   binaries; tool resolution prefers fixed `/usr/bin` paths when
+//!   present, then falls back to absolute PATH entries (K item 2).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -1001,10 +999,10 @@ async fn e2e_single_build_blocked_exits_10_without_building() {
 
 #[tokio::test]
 async fn e2e_update_with_no_candidates_is_a_clean_noop() {
-    // RPC knows nothing: whatever `pacman -Qm` lists on this host,
-    // every entry is not-in-AUR and there is nothing to build or
-    // install. Pins the update entry path (and that a summary/install
-    // is never attempted with zero candidates).
+    // When pacman is not installed (as on the CI runner), provide an
+    // empty `pacman -Qm` result through the tool resolver's PATH fallback.
+    // The RPC knows nothing either, so there is nothing to build or install.
+    use std::os::unix::fs::PermissionsExt as _;
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, ResponseTemplate};
     let server = wiremock::MockServer::start().await;
@@ -1016,7 +1014,13 @@ async fn e2e_update_with_no_candidates_is_a_clean_noop() {
         .mount(&server)
         .await;
     let home = tempfile::tempdir().unwrap();
+    let pacman_dir = home.path().join("bin");
+    std::fs::create_dir(&pacman_dir).unwrap();
+    let fake_pacman = pacman_dir.join("pacman");
+    std::fs::write(&fake_pacman, "#!/bin/sh\n[ \"$1\" = \"-Qm\" ]\n").unwrap();
+    std::fs::set_permissions(&fake_pacman, std::fs::Permissions::from_mode(0o755)).unwrap();
     let mut cmd = isolated_child(home.path(), &server.uri());
+    cmd.env("PATH", &pacman_dir);
     cmd.arg("update");
     let out = run_with_stdin(cmd, b"");
     let text = combined(&out);
