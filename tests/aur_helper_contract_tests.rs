@@ -114,27 +114,52 @@ fn rpc_results(pkgs: &[(&str, &str)]) -> serde_json::Value {
     })
 }
 
-/// Every stdout line must be exactly `name old -> new` — three
-/// single-space-separated tokens with `->` in the middle — which is
-/// what cachy-update's `sed`/`awk` parsing accepts. Holds on every
-/// host, fake or real.
+/// Every stdout line must be exactly `name old -> new` — four
+/// single-space-separated tokens with `->` third — which is what
+/// cachy-update's `sed`/`awk` parsing accepts. Holds on every host,
+/// fake or real.
 fn assert_contract_line_shape(stdout: &str) {
     for line in stdout.lines() {
         let tokens: Vec<&str> = line.split(' ').collect();
         assert_eq!(
             tokens.len(),
-            3,
+            4,
             "contract line must be `name old -> new` (single spaces): {line:?}"
         );
         assert_eq!(
-            tokens[1], "->",
+            tokens[2], "->",
             "contract line must carry `old -> new`: {line:?}"
         );
         assert!(
-            !tokens[0].is_empty() && !tokens[2].is_empty(),
+            !tokens[0].is_empty() && !tokens[1].is_empty() && !tokens[3].is_empty(),
             "contract line tokens must be non-empty: {line:?}"
         );
     }
+}
+
+/// Pins the shape helper itself, so a wrong helper cannot pass
+/// silently on hosts where the query stdout happens to be empty.
+#[test]
+fn contract_line_shape_helper_accepts_good_and_rejects_bad() {
+    assert_contract_line_shape("fakepkg 1.0-1 -> 2.0-1\n");
+    assert_contract_line_shape("a 1:2.3-4 -> 1:2.4-1\nb 0.1-1 -> 0.2-1\n");
+    assert_contract_line_shape("");
+    // Three tokens (`name -> new`) is NOT the contract shape.
+    let bad3 = std::panic::catch_unwind(|| assert_contract_line_shape("foo -> bar\n"));
+    assert!(bad3.is_err(), "3-token line must fail the shape check");
+    // Missing `->` arrow.
+    let bad_arrow = std::panic::catch_unwind(|| assert_contract_line_shape("foo 1.0-1 2.0-1\n"));
+    assert!(
+        bad_arrow.is_err(),
+        "missing arrow must fail the shape check"
+    );
+    // Double spaces.
+    let bad_spaces =
+        std::panic::catch_unwind(|| assert_contract_line_shape("foo  1.0-1 -> 2.0-1\n"));
+    assert!(
+        bad_spaces.is_err(),
+        "double spaces must fail the shape check"
+    );
 }
 
 // --- the contract line format itself (no binary, no host) -------------------
