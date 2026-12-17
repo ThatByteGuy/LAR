@@ -1,0 +1,15 @@
+pkgbase = lar
+	pkgdesc = Security-first AUR helper: analyzes untrusted build instructions before execution
+	pkgver = 0.3.0
+	pkgrel = 1
+	url = https://github.com/ThatByteGuy/LAR
+	arch = x86_64
+	arch = aarch64
+	license = Apache-2.0
+	makedepends = cargo
+	depends = gcc-libs
+	depends = pacman
+	source = lar-0.3.0.tar.gz::https://github.com/ThatByteGuy/LAR/archive/refs/tags/v0.3.0.tar.gz
+	sha256sums = SKIP
+
+pkgname = lar
